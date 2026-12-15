@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Suivi des mensualités – Préscolaire</title>
+<meta name="claude:search" content="Importe une liste d'enfants depuis un fichier CSV. Application de suivi des mensualités pour une école préscolaire : liste des enfants, statut payé, partiel ou en retard par mois, totaux encaissés et impayés, et bouton de relance WhatsApp privé aux parents. Interface mobile en français, en francs CFA.">
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1f2a24;--mut:#6b756f;--line:#e4e2da;--ok:#1d7a4b;--okbg:#e3f4ea;--late:#b3261e;--latebg:#fde8e6;--part:#9a6200;--partbg:#fff1d6;--acc:#1d7a4b}
+@media(prefers-color-scheme:dark){:root{--bg:#141a17;--card:#1d2521;--ink:#eef2ef;--mut:#9aa7a0;--line:#2e3833;--okbg:#18362a;--latebg:#3d1f1c;--partbg:#3a2d10;--ok:#5fd394;--late:#ff8a80;--part:#ffc15c;--acc:#5fd394}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:14px;max-width:560px;margin:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+h1{font-size:20px;margin:4px 0 2px}.sub{color:var(--mut);font-size:13px;margin-bottom:12px}
+.bar{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+select,input,button{font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);color:var(--ink)}
+select{flex:1}button{cursor:pointer}button.pri{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}
+.tot{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.t{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}.t b{display:block;font-size:19px}.t span{font-size:12px;color:var(--mut)}
+.t.l b{color:var(--late)}.t.o b{color:var(--ok)}
+.tabs{display:flex;gap:6px;margin-bottom:10px;overflow-x:auto}.tabs button{padding:7px 12px;border-radius:99px;white-space:nowrap;font-size:14px}.tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+</style>
+<h1>Suivi des mensualités</h1>
+<div class="sub">École préscolaire</div>
+<div class="bar"><select id="mois"></select><button id="imp">Importer</button><button class="pri" id="add">+ Enfant</button></div>
+<div class="tot"><div class="t o"><b id="tp">0</b><span>Encaissé</span></div><div class="t l"><b id="tr">0</b><span>Reste à encaisser</span></div></div>
+<div class="tabs" id="tabs"></div>
+<div id="list"></div>
+<style>
+.c{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.r1{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.n{font-weight:600}.p{font-size:13px;color:var(--mut)}
+.badge{font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px;white-space:nowrap}
+.b-ok{background:var(--okbg);color:var(--ok)}.b-late{background:var(--latebg);color:var(--late)}.b-part{background:var(--partbg);color:var(--part)}
+.r2{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.r2 button,.r2 a{flex:1;min-width:110px;text-align:center;font-size:14px;padding:9px;border-radius:10px;text-decoration:none}
+a.wa{background:#25d366;color:#07351b;font-weight:600;border:1px solid #25d366}
+.empty{text-align:center;color:var(--mut);padding:30px 0}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;padding:0}
+.modal.show{display:flex}.sheet{background:var(--card);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:16px;display:grid;gap:10px}
+.sheet label{font-size:13px;color:var(--mut);display:grid;gap:4px}.row{display:flex;gap:8px}.row>*{flex:1}
+.note{font-size:12px;color:var(--mut);margin-top:14px}
+</style>
+<div class="modal" id="m"><div class="sheet" id="sheet"></div></div>
+<div class="note">Les données sont enregistrées uniquement sur cet appareil.</div>
+<script>
+const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
+const now=new Date();let state={kids:[],pay:{}},filtre="all";
+const key="presco-v1";
+function load(){try{const s=localStorage.getItem(key);if(s){state=JSON.parse(s);return}}catch(e){}
+state={kids:[],pay:{}};}
+function save(){try{localStorage.setItem(key,JSON.stringify(state))}catch(e){}}
+const $=id=>document.getElementById(id);
+const fmt=n=>n.toLocaleString("fr-FR").replace(/ /g," ")+" F";
+function mk(){const s=$("mois");s.innerHTML="";for(let i=-2;i<=3;i++){const d=new Date(now.getFullYear(),now.getMonth()+i,1);const o=document.createElement("option");o.value=d.getFullYear()+"-"+d.getMonth();o.textContent=MOIS[d.getMonth()]+" "+d.getFullYear();if(i==0)o.selected=true;s.appendChild(o)}}
+function paid(k){return(state.pay[$("mois").value]||{})[k.id]||0}
+function stat(k){const p=paid(k);return p>=k.fee?"ok":p>0?"part":"late"}
+function render(){const ks=state.kids;let tp=0,tt=0;ks.forEach(k=>{tp+=Math.min(paid(k),k.fee);tt+=k.fee});
+$("tp").textContent=fmt(tp);$("tr").textContent=fmt(tt-tp);
+const c={all:ks.length,late:0,part:0,ok:0};ks.forEach(k=>c[stat(k)]++);
+$("tabs").innerHTML=[["all","Tous"],["late","En retard"],["part","Partiel"],["ok","Payé"]].map(([f,l])=>`<button data-f="${f}" class="${filtre==f?"on":""}">${l} (${c[f]})</button>`).join("");
+$("tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{filtre=b.dataset.f;render()});
+const L=ks.filter(k=>filtre=="all"||stat(k)==filtre);
+$("list").innerHTML=L.length?"":'<div class="empty">Aucun enfant ici. Appuie sur « + Enfant » pour en ajouter.</div>';
+L.forEach(k=>{const s=stat(k),p=paid(k),reste=Math.max(k.fee-p,0);const m=MOIS[+$("mois").value.split("-")[1]];
+const msg=encodeURIComponent(`Bonjour${k.parent?" "+k.parent:""}, petit rappel : il reste ${reste.toLocaleString("fr-FR")} F à régler pour la mensualité de ${m} de ${k.nom}. Merci beaucoup.`);
+const d=document.createElement("div");d.className="c";
+d.innerHTML=`<div class="r1"><div><div class="n">${esc(k.nom)}</div><div class="p">${k.parent?esc(k.parent)+" · ":""}${fmt(p)} / ${fmt(k.fee)}${k.check?" · <b style=\"color:var(--part)\">à vérifier</b>":""}</div></div><span class="badge b-${s}">${s=="ok"?"Payé":s=="part"?"Partiel":"En retard"}</span></div>
+<div class="r2">${s!="ok"?`<button class="pri" data-pay="${k.id}">Enregistrer paiement</button>${k.tel&&k.tel.length>=11?`<a class="wa" target="_blank" rel="noopener" href="https://wa.me/${k.tel}?text=${msg}">Relancer</a>`:`<button data-edit="${k.id}">Numéro manquant</button>`}`:`<button data-pay="${k.id}">Modifier</button>`}<button data-edit="${k.id}">Fiche</button></div>`;
+$("list").appendChild(d)});
+$("list").querySelectorAll("[data-pay]").forEach(b=>b.onclick=()=>payForm(+b.dataset.pay));
+$("list").querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>kidForm(+b.dataset.edit));}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function open(h){$("sheet").innerHTML=h;$("m").classList.add("show")}function close(){$("m").classList.remove("show")}
+$("m").onclick=e=>{if(e.target.id=="m")close()};
+function payForm(id){const k=state.kids.find(x=>x.id==id);open(`<b>${esc(k.nom)}</b><label>Montant total payé ce mois (F)<input id="amt" type="number" inputmode="numeric" value="${paid(k)||""}" placeholder="${k.fee}"></label><div class="row"><button id="full">Tout payé (${fmt(k.fee)})</button><button class="pri" id="ok">Enregistrer</button></div>`);
+const setp=v=>{const mo=$("mois").value;state.pay[mo]=state.pay[mo]||{};state.pay[mo][id]=v;save();close();render()};
+$("full").onclick=()=>setp(k.fee);$("ok").onclick=()=>setp(Math.max(0,+$("amt").value||0))}
+function kidForm(id){const k=id?state.kids.find(x=>x.id==id):{nom:"",parent:"",tel:"221",fee:12000};
+open(`<b>${id?"Fiche enfant":"Nouvel enfant"}</b><label>Nom de l'enfant<input id="f1" value="${esc(k.nom)}"></label><label>Nom du parent<input id="f2" value="${esc(k.parent)}"></label><label>WhatsApp du parent (avec indicatif, ex. 22177…)<input id="f3" inputmode="tel" value="${esc(k.tel)}"></label><label>Mensualité (F)<input id="f4" type="number" inputmode="numeric" value="${k.fee}"></label><div class="row">${id?'<button id="del">Supprimer</button>':""}<button class="pri" id="sv">Enregistrer</button></div>`);
+$("sv").onclick=()=>{const o={nom:$("f1").value.trim(),parent:$("f2").value.trim(),tel:$("f3").value.replace(/\D/g,""),fee:+$("f4").value||0};if(!o.nom)return;
+if(id)Object.assign(k,o);else state.kids.push({id:Date.now(),...o});save();close();render()};
+if(id)$("del").onclick=()=>{state.kids=state.kids.filter(x=>x.id!=id);save();close();render()}}
+
+function impForm(){open(`<b>Importer une liste d'enfants</b><div class="p" style="font-size:13px;color:var(--mut)">Fichier .csv ou texte : une ligne par enfant, avec « Enfant;Téléphone;Parent;Remarque ».</div><input id="fi" type="file" accept=".csv,.txt,text/csv,text/plain"><label>Mensualité par défaut (F)<input id="ff" type="number" inputmode="numeric" value="12000"></label><div id="ir" class="p" style="font-size:13px"></div><div class="row"><button id="ic">Annuler</button><button class="pri" id="ig" disabled>Importer</button></div>`);
+let rows=[];$("ic").onclick=close;
+$("fi").onchange=async e=>{const f=e.target.files[0];if(!f)return;const t=await f.text();rows=[];t.split(/\r?\n/).forEach((l,i)=>{l=l.replace(/^\uFEFF/,"").trim();if(!l)return;const c=l.split(/;|\t/);if(i==0&&/enfant|nom/i.test(c[0]))return;const nom=(c[0]||"").trim();if(!nom)return;let d=(c[1]||"").replace(/\D/g,"");if(d.length==9)d="221"+d;rows.push({nom,tel:d,parent:(c[2]||"").trim(),check:/v[ée]rifier|incomplet|pas de/i.test(c[3]||"")})});
+$("ir").textContent=rows.length+" enfants trouvés.";$("ig").disabled=!rows.length};
+$("ig").onclick=()=>{const fee=+$("ff").value||0;let n=0;rows.forEach(r=>{if(state.kids.some(k=>k.nom==r.nom&&k.tel==r.tel))return;state.kids.push({id:Date.now()+n++,fee,...r})});save();close();render()}}
+$("imp").onclick=impForm;
+$("add").onclick=()=>kidForm(0);$("mois").onchange=render;
+load();mk();render();
+</script>
+</body>
+</html>
